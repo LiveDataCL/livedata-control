@@ -1,2 +1,9 @@
 # Local config with secrets — copy from config.example.js and fill in TENANT_SLUG
 config.js
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
