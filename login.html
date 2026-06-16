@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Acceso — LiveData Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<div class="login-page">
+  <div class="login-card">
+    <div class="login-logo">
+      <div class="logo-text">Live<span class="logo-dot">Data</span></div>
+      <div class="login-tenant" id="tenant-name">Cargando...</div>
+    </div>
+
+    <div class="login-error" id="login-error"></div>
+
+    <form id="login-form">
+      <div class="form-group">
+        <label class="form-label" for="bid">ID de colaborador</label>
+        <input class="form-input" type="text" id="bid"
+               placeholder="ej: b1" autocomplete="username" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="pin">PIN</label>
+        <input class="form-input" type="password" id="pin"
+               placeholder="••••••" maxlength="6"
+               inputmode="numeric" autocomplete="current-password" required>
+      </div>
+      <button class="btn btn-primary w-full" type="submit" id="login-btn"
+              style="margin-top:8px;justify-content:center;">
+        Ingresar
+      </button>
+    </form>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<script src="config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script>
+  // Redirect if already logged in
+  if (sessionStorage.getItem('ld_token')) {
+    window.location.replace('dashboard.html');
+  }
+
+  // Load tenant info on page load
+  (async () => {
+    try {
+      const res = await API.getTenant();
+      if (res.ok) {
+        document.getElementById('tenant-name').textContent = res.tenant.name;
+        applyTenantColors(res.tenant);
+        sessionStorage.setItem('ld_tenant_name', res.tenant.name);
+      } else {
+        document.getElementById('tenant-name').textContent = 'Negocio no encontrado';
+      }
+    } catch (_) {
+      document.getElementById('tenant-name').textContent = 'Error de conexión';
+    }
+  })();
+
+  // Login form
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const bid    = document.getElementById('bid').value.trim();
+    const pin    = document.getElementById('pin').value;
+    const btn    = document.getElementById('login-btn');
+    const errEl  = document.getElementById('login-error');
+
+    errEl.classList.remove('visible');
+    btn.disabled = true;
+    btn.textContent = 'Ingresando...';
+
+    function showError(msg) {
+      errEl.textContent = msg;
+      errEl.classList.add('visible');
+      btn.disabled = false;
+      btn.textContent = 'Ingresar';
+    }
+
+    try {
+      const res = await API.login(bid, pin);
+      if (res.ok) {
+        storeSession(res);
+        window.location.replace('dashboard.html');
+      } else if (res.error === 'PIN incorrecto' || res.error === 'Credenciales inválidas') {
+        showError('Credenciales incorrectas. Verifica tu ID y PIN.');
+      } else if (res.error && res.error.includes('requeridos')) {
+        showError('Ingresa tu ID y PIN.');
+      } else {
+        showError(res.error || 'Error desconocido');
+      }
+    } catch (_) {
+      showError('Error de conexión. Verifica tu internet.');
+    }
+  });
+</script>
+</body>
+</html>

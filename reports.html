@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reportes — LiveData Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="app-body">
+    <header class="topbar" id="topbar"></header>
+    <main class="content-area">
+
+      <div class="page-header">
+        <h1 class="page-title">Reportes</h1>
+      </div>
+
+      <div class="info-banner" style="margin-bottom:24px">
+        Los reportes detallados estarán disponibles en la próxima fase del sistema.
+        Por ahora puedes ver el resumen desde el
+        <a href="dashboard.html" style="color:inherit;font-weight:600">Dashboard</a>.
+      </div>
+
+      <p style="font-size:13px;color:var(--color-muted);margin-bottom:16px">
+        Próximamente en Fase 3:
+      </p>
+
+      <div class="report-cards">
+        <div class="report-card-placeholder">
+          <div class="lock-icon">🔒</div>
+          <div class="card-name">Facturación por período</div>
+        </div>
+        <div class="report-card-placeholder">
+          <div class="lock-icon">🔒</div>
+          <div class="card-name">Rendimiento por colaborador</div>
+        </div>
+        <div class="report-card-placeholder">
+          <div class="lock-icon">🔒</div>
+          <div class="card-name">Distribución de pagos</div>
+        </div>
+        <div class="report-card-placeholder">
+          <div class="lock-icon">🔒</div>
+          <div class="card-name">Servicios más solicitados</div>
+        </div>
+        <div class="report-card-placeholder">
+          <div class="lock-icon">🔒</div>
+          <div class="card-name">Ticket promedio</div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+<nav class="bottom-nav" id="bottom-nav"></nav>
+<div id="toast-container"></div>
+<div id="modal-overlay"></div>
+
+<script src="config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script>
+(async () => { await initPage(['owner','admin']); })();
+</script>
+</body>
+</html>

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Comisiones — LiveData Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="app-body">
+    <header class="topbar" id="topbar"></header>
+    <main class="content-area">
+
+      <div class="page-header">
+        <h1 class="page-title">Reglas de Comisión</h1>
+      </div>
+
+      <p class="text-muted mb-16" style="margin-bottom:16px">
+        Define cómo se distribuye el ingreso entre el colaborador y el negocio
+        según el método de pago.
+      </p>
+
+      <div class="section-card">
+        <div class="section-card-body">
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Método de pago</th>
+                  <th>Colaborador %</th>
+                  <th>Negocio %</th>
+                  <th>Ejemplo ($20.000)</th>
+                  <th class="actions-col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="comm-body">
+                <tr><td colspan="5" style="text-align:center;padding:32px" class="text-muted">
+                  Cargando…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <p class="note-text">
+        Los cambios aplican a nuevos registros. Los registros históricos mantienen
+        la comisión con que fueron guardados.
+      </p>
+
+    </main>
+  </div>
+</div>
+
+<nav class="bottom-nav" id="bottom-nav"></nav>
+<div id="toast-container"></div>
+<div id="modal-overlay"></div>
+
+<script src="config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script>
+const METHOD_LABELS = {
+  efectivo:      'Efectivo',
+  debito:        'Débito / Tarjeta',
+  transferencia: 'Transferencia',
+  credito:       'Crédito',
+};
+const EXAMPLE_AMOUNT = 20000;
+
+let commissions = [];
+let editingMethod = null;
+
+async function loadCommissions() {
+  const res = await API.getCommissions();
+  if (!res.ok) { showToast('Error al cargar comisiones', 'error'); return; }
+  commissions = res.commissions;
+  renderTable();
+}
+
+function calcExample(staff_pct, amount = EXAMPLE_AMOUNT) {
+  const staffAmt = Math.round(amount * staff_pct / 100);
+  const bizAmt   = amount - staffAmt;
+  return `Colaborador ${formatCLP(staffAmt)} · Negocio ${formatCLP(bizAmt)}`;
+}
+
+function renderTable() {
+  const tbody = document.getElementById('comm-body');
+  if (!commissions.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-muted" style="text-align:center;padding:32px">Sin reglas de comisión</td></tr>';
+    return;
+  }
+  tbody.innerHTML = commissions.map(c => `
+    <tr id="crow-${c.payment_method}">
+      <td style="font-weight:500">${METHOD_LABELS[c.payment_method] || c.payment_method}</td>
+      <td class="mono">${parseFloat(c.staff_pct).toFixed(1)}%</td>
+      <td class="mono">${parseFloat(c.business_pct).toFixed(1)}%</td>
+      <td class="commission-example">${calcExample(parseFloat(c.staff_pct))}</td>
+      <td class="actions-col">
+        <button class="btn btn-ghost btn-sm" onclick="startEdit('${c.payment_method}')">
+          Editar
+        </button>
+      </td>
+    </tr>`).join('');
+}
+
+function startEdit(method) {
+  if (editingMethod) cancelEdit();
+  editingMethod = method;
+  const c = commissions.find(x => x.payment_method === method);
+  if (!c) return;
+  const row = document.getElementById(`crow-${method}`);
+  row.classList.add('edit-row');
+  row.innerHTML = `
+    <td style="font-weight:500">${METHOD_LABELS[method] || method}</td>
+    <td>
+      <div>
+        <input type="number" id="ei-staff" value="${parseFloat(c.staff_pct)}"
+               min="0" max="100" step="0.5" style="width:80px"
+               oninput="onStaffInput(this)">
+        <div class="commission-sum-error" id="sum-err"></div>
+      </div>
+    </td>
+    <td>
+      <input type="number" id="ei-biz" value="${parseFloat(c.business_pct)}"
+             min="0" max="100" step="0.5" style="width:80px" readonly>
+    </td>
+    <td class="commission-example" id="ei-example">
+      ${calcExample(parseFloat(c.staff_pct))}
+    </td>
+    <td class="actions-col">
+      <div class="d-flex gap-8">
+        <button class="btn btn-primary btn-sm" onclick="saveEdit('${method}')">Guardar</button>
+        <button class="btn btn-ghost btn-sm"   onclick="cancelEdit()">Cancelar</button>
+      </div>
+    </td>`;
+}
+
+function onStaffInput(input) {
+  const staffPct = parseFloat(input.value) || 0;
+  const bizPct   = Math.max(0, 100 - staffPct);
+  document.getElementById('ei-biz').value = bizPct.toFixed(1);
+  document.getElementById('ei-example').textContent = calcExample(staffPct);
+  const sumErr = document.getElementById('sum-err');
+  const sum = staffPct + parseFloat(document.getElementById('ei-biz').value);
+  if (Math.abs(sum - 100) > 0.01) {
+    sumErr.textContent = `La suma debe ser 100%. Actualmente: ${sum.toFixed(1)}%`;
+  } else {
+    sumErr.textContent = '';
+  }
+}
+
+function cancelEdit() {
+  editingMethod = null;
+  renderTable();
+}
+
+async function saveEdit(method) {
+  const staff_pct    = parseFloat(document.getElementById('ei-staff').value);
+  const business_pct = parseFloat(document.getElementById('ei-biz').value);
+  const sum = staff_pct + business_pct;
+  if (Math.abs(sum - 100) > 0.01) {
+    document.getElementById('sum-err').textContent =
+      `La suma debe ser 100%. Actualmente: ${sum.toFixed(1)}%`;
+    return;
+  }
+  const btn = event.target; btn.disabled = true;
+  const res = await API.updateCommission(method, staff_pct, business_pct);
+  if (res.ok) {
+    const idx = commissions.findIndex(x => x.payment_method === method);
+    if (idx !== -1) commissions[idx] = res.commission;
+    editingMethod = null;
+    renderTable();
+    showToast('Comisión actualizada');
+  } else {
+    showToast(res.error || 'Error al guardar', 'error');
+    btn.disabled = false;
+  }
+}
+
+(async () => {
+  if (!await initPage(['owner'])) return;
+  await loadCommissions();
+})();
+</script>
+</body>
+</html>

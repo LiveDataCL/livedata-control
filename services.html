@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Servicios — LiveData Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="app-body">
+    <header class="topbar" id="topbar"></header>
+    <main class="content-area">
+
+      <div class="page-header">
+        <h1 class="page-title">Catálogo de Servicios</h1>
+        <button class="btn btn-primary btn-add" id="btn-add">+ Agregar servicio</button>
+      </div>
+
+      <div class="section-card">
+        <div class="section-card-body">
+          <div class="table-wrap">
+            <table class="table" id="svc-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Nombre</th>
+                  <th>Categoría</th>
+                  <th>Precio base</th>
+                  <th>Tipo</th>
+                  <th>Duración</th>
+                  <th>Estado</th>
+                  <th class="actions-col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="svc-body">
+                <tr><td colspan="8" style="text-align:center;padding:32px" class="text-muted">
+                  Cargando…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- Side panel: Add service -->
+<div class="panel-backdrop" id="panel-backdrop"></div>
+<div class="side-panel" id="side-panel">
+  <div class="panel-header">
+    <span class="panel-title" id="panel-title">Agregar servicio</span>
+    <button class="btn btn-ghost btn-sm" id="panel-close">✕</button>
+  </div>
+  <div class="panel-body">
+    <div id="panel-error" class="login-error" style="margin-bottom:12px"></div>
+    <div class="form-group">
+      <label class="form-label">ID (slug) *</label>
+      <input class="form-input" type="text" id="f-svc_id" placeholder="ej: esmalte-semi">
+      <div class="form-helper">Sin espacios ni caracteres especiales</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Nombre *</label>
+      <input class="form-input" type="text" id="f-name">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Categoría</label>
+      <input class="form-input" type="text" id="f-category" placeholder="ej: uñas, masajes">
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Tipo de precio *</label>
+        <select class="form-select" id="f-price_type">
+          <option value="fixed">Fijo</option>
+          <option value="from">Desde</option>
+          <option value="variable">Variable</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Orden</label>
+        <input class="form-input" type="number" id="f-sort_order" value="0" min="0">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Precio base (CLP) *</label>
+        <input class="form-input" type="number" id="f-price_clp" min="0">
+      </div>
+      <div class="form-group" id="f-max-wrap">
+        <label class="form-label">Precio máximo (CLP)</label>
+        <input class="form-input" type="number" id="f-max_price" min="0" placeholder="Opcional">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Duración (min)</label>
+      <input class="form-input" type="number" id="f-duration_min" min="1">
+    </div>
+  </div>
+  <div class="panel-footer">
+    <button class="btn btn-ghost" id="panel-cancel">Cancelar</button>
+    <button class="btn btn-primary" id="panel-save">Guardar</button>
+  </div>
+</div>
+
+<nav class="bottom-nav" id="bottom-nav"></nav>
+<div id="toast-container"></div>
+<div id="modal-overlay"></div>
+
+<script src="config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script>
+let services = [];
+let editingId = null; // svc_id being edited inline
+
+// ── Load services ──────────────────────────────────────────
+async function loadServices() {
+  const res = await API.getServices();
+  if (!res.ok) { showToast('Error al cargar servicios', 'error'); return; }
+  services = res.services;
+  renderTable();
+}
+
+function renderTable() {
+  const tbody = document.getElementById('svc-body');
+  if (!services.length) {
+    tbody.innerHTML = `<tr><td colspan="8">
+      <div class="empty-state">
+        <div class="empty-icon">✦</div>
+        <div class="empty-title">Sin servicios</div>
+        <div class="empty-sub">Agrega tu primer servicio</div>
+      </div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = services.map((s, i) => `
+    <tr id="row-${s.svc_id}" data-svc="${s.svc_id}">
+      <td class="text-muted mono">${i + 1}</td>
+      <td style="font-weight:500">${s.name}</td>
+      <td>${s.category || '<span class="text-muted">—</span>'}</td>
+      <td class="mono">${formatCLP(s.price_clp)}</td>
+      <td>${renderPriceTypeBadge(s.price_type)}</td>
+      <td class="text-muted">${s.duration_min ? s.duration_min + ' min' : '—'}</td>
+      <td>
+        <label class="toggle" title="${s.active ? 'Activo' : 'Inactivo'}">
+          <input type="checkbox" ${s.active ? 'checked' : ''}
+            onchange="toggleActive('${s.svc_id}', this.checked)">
+          <span class="toggle-slider"></span>
+        </label>
+      </td>
+      <td class="actions-col">
+        <div class="d-flex gap-8">
+          <button class="btn btn-ghost btn-sm" onclick="startEdit('${s.svc_id}')">Editar</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteSvc('${s.svc_id}', '${s.name.replace(/'/g,'\\&#39;')}')">Eliminar</button>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+async function toggleActive(svc_id, active) {
+  const res = await API.updateService(svc_id, { active });
+  if (res.ok) {
+    const s = services.find(x => x.svc_id === svc_id);
+    if (s) s.active = active;
+    showToast(active ? 'Servicio activado' : 'Servicio desactivado');
+  } else {
+    showToast('Error al actualizar', 'error');
+    loadServices();
+  }
+}
+
+// ── Inline edit ────────────────────────────────────────────
+function startEdit(svc_id) {
+  if (editingId) cancelEdit();
+  editingId = svc_id;
+  const s = services.find(x => x.svc_id === svc_id);
+  if (!s) return;
+  const row = document.getElementById(`row-${svc_id}`);
+  row.classList.add('edit-row');
+  row.innerHTML = `
+    <td class="text-muted">✎</td>
+    <td><input type="text" value="${s.name}" id="ei-name"></td>
+    <td><input type="text" value="${s.category || ''}" id="ei-cat" placeholder="categoría"></td>
+    <td><input type="number" value="${s.price_clp || ''}" id="ei-price" min="0" style="width:100px"></td>
+    <td>
+      <select id="ei-ptype">
+        <option value="fixed"    ${s.price_type==='fixed'?'selected':''}>Fijo</option>
+        <option value="from"     ${s.price_type==='from'?'selected':''}>Desde</option>
+        <option value="variable" ${s.price_type==='variable'?'selected':''}>Variable</option>
+      </select>
+    </td>
+    <td><input type="number" value="${s.duration_min || ''}" id="ei-dur" min="1" style="width:70px"></td>
+    <td>${s.active ? '<span class="badge badge-active">Activo</span>' : '<span class="badge badge-inactive">Inactivo</span>'}</td>
+    <td class="actions-col">
+      <div class="d-flex gap-8">
+        <button class="btn btn-primary btn-sm" onclick="saveEdit('${svc_id}')">Guardar</button>
+        <button class="btn btn-ghost btn-sm"   onclick="cancelEdit()">Cancelar</button>
+      </div>
+    </td>`;
+}
+
+function cancelEdit() {
+  editingId = null;
+  renderTable();
+}
+
+async function saveEdit(svc_id) {
+  const data = {
+    name:        document.getElementById('ei-name').value.trim(),
+    category:    document.getElementById('ei-cat').value.trim() || null,
+    price_clp:   Number(document.getElementById('ei-price').value) || null,
+    price_type:  document.getElementById('ei-ptype').value,
+    duration_min:Number(document.getElementById('ei-dur').value) || null,
+  };
+  if (!data.name) { showToast('El nombre es obligatorio', 'warning'); return; }
+  const btn = event.target;
+  btn.disabled = true;
+  const res = await API.updateService(svc_id, data);
+  if (res.ok) {
+    const idx = services.findIndex(x => x.svc_id === svc_id);
+    if (idx !== -1) services[idx] = { ...services[idx], ...res.service };
+    editingId = null;
+    renderTable();
+    showToast('Servicio actualizado');
+  } else {
+    showToast(res.error || 'Error al guardar', 'error');
+    btn.disabled = false;
+  }
+}
+
+async function deleteSvc(svc_id, name) {
+  showModal(
+    'Eliminar servicio',
+    `¿Eliminar <strong>${name}</strong>? Esta acción lo desactivará permanentemente.`,
+    async () => {
+      const res = await API.deleteService(svc_id);
+      if (res.ok) {
+        services = services.filter(x => x.svc_id !== svc_id);
+        renderTable();
+        showToast('Servicio eliminado');
+      } else {
+        showToast(res.error || 'Error', 'error');
+      }
+    },
+    'Eliminar', true
+  );
+}
+
+// ── Panel: hide max_price when fixed ──────────────────────
+document.getElementById('f-price_type').addEventListener('change', function () {
+  document.getElementById('f-max-wrap').style.display =
+    this.value === 'fixed' ? 'none' : 'block';
+});
+document.getElementById('f-max-wrap').style.display = 'none'; // default fixed
+
+// ── Panel open/close ───────────────────────────────────────
+function openPanel(title = 'Agregar servicio') {
+  document.getElementById('panel-title').textContent = title;
+  document.getElementById('panel-backdrop').classList.add('open');
+  document.getElementById('side-panel').classList.add('open');
+}
+function closePanel() {
+  document.getElementById('panel-backdrop').classList.remove('open');
+  document.getElementById('side-panel').classList.remove('open');
+  document.getElementById('panel-error').classList.remove('visible');
+  ['f-svc_id','f-name','f-category','f-price_clp','f-max_price','f-duration_min'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+  document.getElementById('f-sort_order').value = '0';
+  document.getElementById('f-price_type').value = 'fixed';
+  document.getElementById('f-max-wrap').style.display = 'none';
+}
+document.getElementById('btn-add').onclick       = () => openPanel();
+document.getElementById('panel-close').onclick   = closePanel;
+document.getElementById('panel-cancel').onclick  = closePanel;
+document.getElementById('panel-backdrop').onclick = closePanel;
+
+// ── Panel save ─────────────────────────────────────────────
+document.getElementById('panel-save').addEventListener('click', async () => {
+  const errEl = document.getElementById('panel-error');
+  errEl.classList.remove('visible');
+  const svc_id      = document.getElementById('f-svc_id').value.trim();
+  const name        = document.getElementById('f-name').value.trim();
+  const category    = document.getElementById('f-category').value.trim() || null;
+  const price_type  = document.getElementById('f-price_type').value;
+  const price_clp   = Number(document.getElementById('f-price_clp').value) || null;
+  const max_price   = Number(document.getElementById('f-max_price').value) || null;
+  const duration_min= Number(document.getElementById('f-duration_min').value) || null;
+  const sort_order  = Number(document.getElementById('f-sort_order').value) || 0;
+
+  if (!svc_id || !name || !price_clp) {
+    errEl.textContent = 'ID, nombre y precio son obligatorios';
+    errEl.classList.add('visible');
+    return;
+  }
+
+  const btn = document.getElementById('panel-save');
+  btn.disabled = true;
+  const res = await API.createService({ svc_id, name, category, price_type, price_clp, max_price, duration_min, sort_order });
+  btn.disabled = false;
+
+  if (res.ok) {
+    services.push(res.service);
+    renderTable();
+    closePanel();
+    showToast('Servicio agregado');
+  } else {
+    errEl.textContent = res.error || 'Error al crear servicio';
+    errEl.classList.add('visible');
+  }
+});
+
+// ── Init ───────────────────────────────────────────────────
+(async () => {
+  if (!await initPage(['owner','admin'])) return;
+  await loadServices();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+# Local config with secrets — copy from config.example.js and fill in TENANT_SLUG
+config.js

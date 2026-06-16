@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — LiveData Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="app-body">
+    <header class="topbar" id="topbar"></header>
+    <main class="content-area">
+
+      <div class="page-header">
+        <h1 class="page-title">Dashboard</h1>
+        <span class="text-muted" id="last-updated"></span>
+      </div>
+
+      <!-- Stats cards -->
+      <div class="stats-grid" id="stats-grid">
+        <div class="card"><div class="card-title">Servicios activos</div>
+          <div class="card-value" id="stat-services">—</div></div>
+        <div class="card"><div class="card-title">Reglas de comisión</div>
+          <div class="card-value" id="stat-commissions">—</div>
+          <div class="card-sub">métodos configurados</div></div>
+        <div class="card"><div class="card-title">Equipo activo</div>
+          <div class="card-value" id="stat-staff">—</div>
+          <div class="card-sub">colaboradores</div></div>
+        <div class="card"><div class="card-title">Estado del sistema</div>
+          <div class="card-value" style="font-size:16px;margin-top:4px" id="stat-health">
+            <span class="status-dot"><span class="dot dot-red"></span> Verificando…</span>
+          </div></div>
+      </div>
+
+      <!-- Quick services -->
+      <div class="section-card">
+        <div class="section-card-header">
+          <span>Servicios activos</span>
+          <a href="services.html" class="link-btn">Ver todos →</a>
+        </div>
+        <div class="section-card-body">
+          <div class="table-wrap">
+            <table class="table" id="services-table">
+              <thead>
+                <tr>
+                  <th>Nombre</th>
+                  <th>Categoría</th>
+                  <th>Precio base</th>
+                  <th>Tipo</th>
+                  <th>Duración</th>
+                </tr>
+              </thead>
+              <tbody id="services-body">
+                <tr><td colspan="5" class="text-muted" style="text-align:center;padding:24px">
+                  Cargando…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Team -->
+      <div class="section-card">
+        <div class="section-card-header">
+          <span>Equipo</span>
+          <a href="team.html" class="link-btn">Gestionar equipo →</a>
+        </div>
+        <div class="section-card-body" id="team-list" style="padding:16px">
+          <span class="text-muted">Cargando…</span>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+<nav class="bottom-nav" id="bottom-nav"></nav>
+<div id="toast-container"></div>
+<div id="modal-overlay"></div>
+
+<script src="config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script>
+(async () => {
+  if (!await initPage()) return;
+
+  // Load all data in parallel
+  const [svcRes, commRes, staffRes] = await Promise.allSettled([
+    API.getServices(),
+    API.getCommissions(),
+    API.getStaff(),
+  ]);
+
+  // Services stat + quick table
+  if (svcRes.status === 'fulfilled' && svcRes.value.ok) {
+    const svcs   = svcRes.value.services;
+    const active = svcs.filter(s => s.active);
+    document.getElementById('stat-services').textContent = active.length;
+    const top5 = active.slice(0, 5);
+    document.getElementById('services-body').innerHTML = top5.length
+      ? top5.map(s => `
+          <tr>
+            <td>${s.name}</td>
+            <td>${s.category || '<span class="text-muted">—</span>'}</td>
+            <td class="mono">${formatCLP(s.price_clp)}</td>
+            <td>${renderPriceTypeBadge(s.price_type)}</td>
+            <td class="text-muted">${s.duration_min ? s.duration_min + ' min' : '—'}</td>
+          </tr>`).join('')
+      : '<tr><td colspan="5" class="text-muted" style="text-align:center;padding:24px">Sin servicios</td></tr>';
+  }
+
+  // Commissions stat
+  if (commRes.status === 'fulfilled' && commRes.value.ok) {
+    document.getElementById('stat-commissions').textContent =
+      commRes.value.commissions.length;
+  }
+
+  // Staff stat + team list
+  if (staffRes.status === 'fulfilled' && staffRes.value.ok) {
+    const staff  = staffRes.value.staff;
+    const active = staff.filter(s => s.active);
+    document.getElementById('stat-staff').textContent = active.length;
+    document.getElementById('team-list').innerHTML = staff.length
+      ? `<div class="d-flex" style="flex-wrap:wrap;gap:10px">
+          ${staff.map(s => `
+            <div class="d-flex align-center gap-8" style="background:var(--color-surface);
+                 border:1px solid var(--color-border);border-radius:6px;padding:8px 12px">
+              <span style="font-weight:500">${s.name}</span>
+              ${renderBadge(s.role)}
+              ${!s.active ? '<span class="badge badge-inactive">Inactivo</span>' : ''}
+            </div>`).join('')}
+         </div>`
+      : '<span class="text-muted">Sin colaboradores registrados</span>';
+  }
+
+  // Health check
+  try {
+    const h = await API.health();
+    document.getElementById('stat-health').innerHTML = h.ok
+      ? '<span class="status-dot"><span class="dot dot-green"></span> Online</span>'
+      : '<span class="status-dot"><span class="dot dot-red"></span> Error</span>';
+  } catch (_) {
+    document.getElementById('stat-health').innerHTML =
+      '<span class="status-dot"><span class="dot dot-red"></span> Sin conexión</span>';
+  }
+
+  document.getElementById('last-updated').textContent =
+    'Actualizado ' + new Date().toLocaleTimeString('es-CL');
+})();
+</script>
+</body>
+</html>

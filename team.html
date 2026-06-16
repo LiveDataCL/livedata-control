@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Equipo — LiveData Control</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="app-body">
+    <header class="topbar" id="topbar"></header>
+    <main class="content-area">
+
+      <div class="page-header">
+        <h1 class="page-title">Equipo</h1>
+        <button class="btn btn-primary btn-add" id="btn-add">+ Agregar colaborador</button>
+      </div>
+
+      <div class="info-banner mb-16" style="margin-bottom:16px">
+        <strong>Acerca del PIN:</strong> el PIN es el código que el colaborador usará para
+        acceder desde la aplicación. Compártelo de forma segura.
+      </div>
+
+      <div class="section-card">
+        <div class="section-card-body">
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Nombre</th>
+                  <th>Rol</th>
+                  <th>Email</th>
+                  <th>Estado</th>
+                  <th class="actions-col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="staff-body">
+                <tr><td colspan="6" style="text-align:center;padding:32px" class="text-muted">
+                  Cargando…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<!-- Side panel: Add collaborator -->
+<div class="panel-backdrop" id="panel-backdrop"></div>
+<div class="side-panel" id="side-panel">
+  <div class="panel-header">
+    <span class="panel-title">Agregar colaborador</span>
+    <button class="btn btn-ghost btn-sm" id="panel-close">✕</button>
+  </div>
+  <div class="panel-body">
+    <div id="panel-error" class="login-error" style="margin-bottom:12px"></div>
+    <div class="form-group">
+      <label class="form-label">ID (bid) *</label>
+      <input class="form-input" type="text" id="f-bid" placeholder="ej: mae_t1">
+      <div class="form-helper">Identificador único del colaborador</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Nombre *</label>
+      <input class="form-input" type="text" id="f-name">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Rol *</label>
+      <select class="form-select" id="f-role">
+        <option value="staff">Colaborador</option>
+        <option value="admin">Administrador</option>
+        <option value="owner">Propietario</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Email</label>
+      <input class="form-input" type="email" id="f-email" placeholder="Opcional">
+    </div>
+    <div class="separator"></div>
+    <div class="form-group">
+      <label class="form-label">PIN de acceso (4–6 dígitos) *</label>
+      <input class="form-input" type="password" id="f-pin"
+             inputmode="numeric" minlength="4" maxlength="6" placeholder="••••">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Confirmar PIN *</label>
+      <input class="form-input" type="password" id="f-pin2"
+             inputmode="numeric" minlength="4" maxlength="6" placeholder="••••">
+    </div>
+  </div>
+  <div class="panel-footer">
+    <button class="btn btn-ghost" id="panel-cancel">Cancelar</button>
+    <button class="btn btn-primary" id="panel-save">Guardar</button>
+  </div>
+</div>
+
+<nav class="bottom-nav" id="bottom-nav"></nav>
+<div id="toast-container"></div>
+<div id="modal-overlay"></div>
+
+<script src="config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/ui.js"></script>
+<script>
+let staff = [];
+let editingBid = null;
+
+async function loadStaff() {
+  const res = await API.getStaff();
+  if (!res.ok) { showToast('Error al cargar equipo', 'error'); return; }
+  staff = res.staff;
+  renderTable();
+}
+
+function renderTable() {
+  const tbody = document.getElementById('staff-body');
+  if (!staff.length) {
+    tbody.innerHTML = `<tr><td colspan="6">
+      <div class="empty-state">
+        <div class="empty-icon">◉</div>
+        <div class="empty-title">Sin colaboradores</div>
+        <div class="empty-sub">Agrega el primer miembro del equipo</div>
+      </div></td></tr>`;
+    return;
+  }
+  tbody.innerHTML = staff.map(s => `
+    <tr id="row-${s.bid}" data-bid="${s.bid}">
+      <td class="mono text-muted">${s.bid}</td>
+      <td style="font-weight:500">${s.name}</td>
+      <td>${renderBadge(s.role)}</td>
+      <td class="text-muted">${s.email || '—'}</td>
+      <td>
+        <label class="toggle">
+          <input type="checkbox" ${s.active ? 'checked' : ''}
+            onchange="toggleActive('${s.bid}', this.checked)">
+          <span class="toggle-slider"></span>
+        </label>
+      </td>
+      <td class="actions-col">
+        <button class="btn btn-ghost btn-sm" onclick="startEdit('${s.bid}')">Editar</button>
+      </td>
+    </tr>`).join('');
+}
+
+async function toggleActive(bid, active) {
+  const res = await API.updateStaff(bid, { active });
+  if (res.ok) {
+    const s = staff.find(x => x.bid === bid);
+    if (s) s.active = active;
+    showToast(active ? 'Colaborador activado' : 'Colaborador desactivado');
+  } else {
+    showToast('Error al actualizar', 'error');
+    loadStaff();
+  }
+}
+
+function startEdit(bid) {
+  if (editingBid) cancelEdit();
+  editingBid = bid;
+  const s = staff.find(x => x.bid === bid);
+  if (!s) return;
+  const row = document.getElementById(`row-${bid}`);
+  row.classList.add('edit-row');
+  row.innerHTML = `
+    <td class="mono text-muted">${s.bid}</td>
+    <td><input type="text" value="${s.name}" id="ei-name"></td>
+    <td>
+      <select id="ei-role">
+        <option value="staff"  ${s.role==='staff'?'selected':''}>Colaborador</option>
+        <option value="barber" ${s.role==='barber'?'selected':''}>Colaborador</option>
+        <option value="admin"  ${s.role==='admin'?'selected':''}>Administrador</option>
+        <option value="owner"  ${s.role==='owner'?'selected':''}>Propietario</option>
+      </select>
+    </td>
+    <td><input type="email" value="${s.email || ''}" id="ei-email" placeholder="email"></td>
+    <td>${s.active ? '<span class="badge badge-active">Activo</span>' : '<span class="badge badge-inactive">Inactivo</span>'}</td>
+    <td class="actions-col">
+      <div class="d-flex gap-8">
+        <button class="btn btn-primary btn-sm" onclick="saveEdit('${bid}')">Guardar</button>
+        <button class="btn btn-ghost btn-sm"   onclick="cancelEdit()">Cancelar</button>
+      </div>
+    </td>`;
+}
+
+function cancelEdit() {
+  editingBid = null;
+  renderTable();
+}
+
+async function saveEdit(bid) {
+  const data = {
+    name:  document.getElementById('ei-name').value.trim(),
+    role:  document.getElementById('ei-role').value,
+    email: document.getElementById('ei-email').value.trim() || null,
+  };
+  if (!data.name) { showToast('El nombre es obligatorio', 'warning'); return; }
+  const btn = event.target; btn.disabled = true;
+  const res = await API.updateStaff(bid, data);
+  if (res.ok) {
+    const idx = staff.findIndex(x => x.bid === bid);
+    if (idx !== -1) staff[idx] = { ...staff[idx], ...res.staff };
+    editingBid = null;
+    renderTable();
+    showToast('Colaborador actualizado');
+  } else {
+    showToast(res.error || 'Error al guardar', 'error');
+    btn.disabled = false;
+  }
+}
+
+// ── Panel ──────────────────────────────────────────────────
+function openPanel() {
+  document.getElementById('panel-backdrop').classList.add('open');
+  document.getElementById('side-panel').classList.add('open');
+}
+function closePanel() {
+  document.getElementById('panel-backdrop').classList.remove('open');
+  document.getElementById('side-panel').classList.remove('open');
+  document.getElementById('panel-error').classList.remove('visible');
+  ['f-bid','f-name','f-email','f-pin','f-pin2'].forEach(id => {
+    document.getElementById(id).value = '';
+  });
+  document.getElementById('f-role').value = 'staff';
+}
+document.getElementById('btn-add').onclick       = openPanel;
+document.getElementById('panel-close').onclick   = closePanel;
+document.getElementById('panel-cancel').onclick  = closePanel;
+document.getElementById('panel-backdrop').onclick = closePanel;
+
+document.getElementById('panel-save').addEventListener('click', async () => {
+  const errEl = document.getElementById('panel-error');
+  errEl.classList.remove('visible');
+  const bid   = document.getElementById('f-bid').value.trim();
+  const name  = document.getElementById('f-name').value.trim();
+  const role  = document.getElementById('f-role').value;
+  const email = document.getElementById('f-email').value.trim() || null;
+  const pin   = document.getElementById('f-pin').value;
+  const pin2  = document.getElementById('f-pin2').value;
+
+  if (!bid || !name || !pin) {
+    errEl.textContent = 'ID, nombre y PIN son obligatorios';
+    errEl.classList.add('visible'); return;
+  }
+  if (pin.length < 4) {
+    errEl.textContent = 'El PIN debe tener entre 4 y 6 dígitos';
+    errEl.classList.add('visible'); return;
+  }
+  if (pin !== pin2) {
+    errEl.textContent = 'Los PIN no coinciden';
+    errEl.classList.add('visible'); return;
+  }
+
+  const btn = document.getElementById('panel-save'); btn.disabled = true;
+  const res = await API.createStaff({ bid, name, role, email, pin });
+  btn.disabled = false;
+
+  if (res.ok) {
+    staff.push(res.staff);
+    renderTable();
+    closePanel();
+    showToast('Colaborador agregado');
+  } else {
+    errEl.textContent = res.error || 'Error al crear colaborador';
+    errEl.classList.add('visible');
+  }
+});
+
+(async () => {
+  if (!await initPage(['owner','admin'])) return;
+  await loadStaff();
+})();
+</script>
+</body>
+</html>
